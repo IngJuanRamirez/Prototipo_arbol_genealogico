@@ -1,0 +1,221 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Árbol Genealógico - Validación de Padres</title>
+    
+    <script type="text/javascript" src="https://unpkg.com/vis-network/standalone/umd/vis-network.min.js"></script>
+
+    <style>
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background-color: #f0f2f5;
+            margin: 0;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            height: 100vh;
+        }
+
+        h2 { color: #333; margin-top: 20px; }
+
+        #network-container {
+            width: 90%;
+            height: 600px;
+            border: 1px solid #ddd;
+            background-color: #ffffff;
+            border-radius: 8px;
+            box-shadow: 0 4px 6px rgba(0,0,0,0.1);
+            position: relative;
+        }
+
+        #context-menu {
+            display: none;
+            position: absolute;
+            z-index: 10;
+            width: 220px;
+            background-color: white;
+            border-radius: 5px;
+            box-shadow: 0 2px 10px rgba(0,0,0,0.2);
+            padding: 10px;
+            border: 1px solid #ccc;
+        }
+
+        .btn-option {
+            display: block;
+            width: 100%;
+            padding: 8px;
+            margin-bottom: 5px;
+            background-color: #007bff;
+            color: white;
+            border: none;
+            border-radius: 4px;
+            cursor: pointer;
+            text-align: left;
+        }
+        .btn-option:hover { background-color: #0056b3; }
+        
+        /* Clase para deshabilitar botones visualmente */
+        .btn-disabled {
+            background-color: #ccc;
+            cursor: not-allowed;
+            display: none; /* Mejor los ocultamos si ya existen */
+        }
+
+        .btn-cancel { background-color: #dc3545; text-align: center; margin-top: 5px; }
+        .btn-cancel:hover { background-color: #a71d2a; }
+        
+        .info-text {
+            font-size: 12px;
+            color: #666;
+            text-align: center;
+            margin-bottom: 5px;
+        }
+    </style>
+</head>
+<body>
+
+    <h2>Árbol Genealógico Validado</h2>
+    <p class="info-text">Haz clic en un nodo. Si ya tiene padre/madre, la opción desaparecerá.</p>
+
+    <div id="network-container">
+        <div id="mynetwork" style="width: 100%; height: 100%;"></div>
+        
+        <div id="context-menu">
+            <h4 id="selected-node-title" style="margin-top:0;">Opciones</h4>
+            
+            <!-- Agregamos IDs a los botones para poder controlarlos desde JS -->
+            <button id="btn-add-father" class="btn-option" onclick="addParent('Padre')">➕ Agregar Padre</button>
+            <button id="btn-add-mother" class="btn-option" onclick="addParent('Madre')">➕ Agregar Madre</button>
+            
+            <button class="btn-option btn-cancel" onclick="closeMenu()">Cancelar</button>
+        </div>
+    </div>
+
+    <script>
+        // 1. CONFIGURACIÓN INICIAL
+        var nodes = new vis.DataSet([
+            { id: 1, label: 'Paciente\n(Mujer)', shape: 'dot', color: '#FB7E81' } 
+        ]);
+
+        var edges = new vis.DataSet([]);
+        var container = document.getElementById('mynetwork');
+
+        var data = { nodes: nodes, edges: edges };
+
+        var options = {
+            layout: {
+                hierarchical: {
+                    direction: 'UD', 
+                    sortMethod: 'directed', 
+                    levelSeparation: 150,
+                    nodeSpacing: 150
+                }
+            },
+            interaction: { hover: true },
+            physics: { enabled: false }
+        };
+
+        var network = new vis.Network(container, data, options);
+
+        // 2. LÓGICA DE INTERACCIÓN Y VALIDACIÓN
+        var selectedNodeId = null;
+        var nextId = 2;
+
+        network.on("click", function (params) {
+            if (params.nodes.length > 0) {
+                selectedNodeId = params.nodes[0];
+                var clickPosition = params.pointer.DOM;
+                
+                // ANTES de mostrar el menú, validamos qué padres ya tiene
+                validateAndShowMenu(selectedNodeId, clickPosition.x, clickPosition.y);
+            } else {
+                closeMenu();
+            }
+        });
+
+        function validateAndShowMenu(childId, x, y) {
+            var menu = document.getElementById('context-menu');
+            var btnFather = document.getElementById('btn-add-father');
+            var btnMother = document.getElementById('btn-add-mother');
+
+            // Reiniciamos visibilidad (asumimos que se pueden ver)
+            btnFather.style.display = 'block';
+            btnMother.style.display = 'block';
+
+            // Obtenemos los nodos conectados que son "padres" (dirección 'from')
+            // Vis.js permite buscar nodos conectados filtrando la dirección
+            var parentIds = network.getConnectedNodes(childId, 'from');
+            
+            // Iteramos sobre los padres existentes
+            parentIds.forEach(function(parentId) {
+                var parentNode = nodes.get(parentId);
+                
+                // Si ya tiene un nodo "box" (Padre), ocultamos botón agregar padre
+                if (parentNode.shape === 'box') {
+                    btnFather.style.display = 'none';
+                }
+                // Si ya tiene un nodo "dot" (Madre), ocultamos botón agregar madre
+                if (parentNode.shape === 'dot') {
+                    btnMother.style.display = 'none';
+                }
+            });
+
+            // Si ambos padres existen, podríamos mostrar un mensaje, 
+            // pero por ahora solo quedará el botón "Cancelar".
+
+            // Mostrar menú
+            menu.style.display = 'block';
+            menu.style.left = x + 'px';
+            menu.style.top = y + 'px';
+            
+            var childNode = nodes.get(childId);
+            document.getElementById('selected-node-title').innerText = "Familiar: " + childNode.label.split('\n')[0];
+        }
+
+        function closeMenu() {
+            document.getElementById('context-menu').style.display = 'none';
+            selectedNodeId = null;
+        }
+
+        // 3. LÓGICA DE AGREGAR NODOS (Igual que antes, pero ahora protegida por UI)
+        function addParent(type) {
+            if (selectedNodeId === null) return;
+
+            var childNode = nodes.get(selectedNodeId);
+            
+            var newShape = (type === 'Padre') ? 'box' : 'dot'; 
+            var newColor = (type === 'Padre') ? '#97C2FC' : '#FB7E81'; 
+            
+            // Limpieza de etiqueta para evitar textos muy largos
+            var cleanLabel = childNode.label.split('\n')[0].replace(' de', '');
+            var newLabel = type + ' de \n' + cleanLabel;
+
+            var newNode = {
+                id: nextId,
+                label: newLabel,
+                shape: newShape,
+                color: newColor
+            };
+
+            var newEdge = {
+                from: nextId,      
+                to: selectedNodeId, 
+                arrows: 'to'
+            };
+
+            try {
+                nodes.add(newNode);
+                edges.add(newEdge);
+                nextId++; 
+            } catch (err) {
+                alert("Error: " + err);
+            }
+
+            closeMenu();
+        }
+    </script>
+
+</body>
+</html>
